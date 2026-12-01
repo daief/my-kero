@@ -1,0 +1,13 @@
+{
+  "cssVars": {
+    "dark": {
+      "background": "#0c1118", "foreground": "#eef2f6",
+      "card": "#111a24", "card-foreground": "#eef2f6",
+      "primary": "#f2f5f8", "primary-foreground": "#0b1218",
+      "secondary": "#18232f", "secondary-foreground": "#eef2f6",
+      "muted": "#182430", "muted-foreground": "#94a3b3",
+      "border": "#24323f", "input": "#24323f", "ring": "#bcd9f2", "destructive": "#ff8a80",
+      "working": "#67c091", "waiting": "#cebf70", "overlay": "#000000bf"
+    }
+  }
+}

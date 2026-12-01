@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "backend",
+      "version": "0.1.0",
+      "path": "ext/backend",
+      "module": "backend"
+    }
+  ]
+}

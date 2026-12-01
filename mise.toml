@@ -1,0 +1,26 @@
+[tools]
+"pnpm" = "12"
+"java" = "25"
+
+[env]
+LIBCLANG_PATH = "{{config_root}}/.nsh/sdk/libclang/clang/native"
+
+[tasks.build]
+run = "nsh build --out .nsh/out"
+
+[tasks.check]
+depends = ["build"]
+run = "nsh check"
+
+[tasks.test]
+run = "nsh test"
+
+[tasks.apk]
+run = "nsh package . --target android --abi arm64-v8a --out dist --keystore .nsh/android/debug.keystore --key-alias androiddebugkey --keystore-password android"
+
+[tasks."apk:release"]
+env = { KERO_KEYSTORE = { required = true }, KERO_KEY_ALIAS = { required = true }, KERO_KEYSTORE_PASSWORD = { required = true } }
+run = "nsh package . --target android --abi arm64-v8a --out dist/release --keystore \"{{env.KERO_KEYSTORE}}\" --key-alias \"{{env.KERO_KEY_ALIAS}}\" --keystore-password \"{{env.KERO_KEYSTORE_PASSWORD}}\""
+
+[tasks."test:rust"]
+run = "cargo test -p backend --lib"

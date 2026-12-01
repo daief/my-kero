@@ -1,0 +1,11 @@
+{
+  "name": "MyKero",
+  "id": "tech.daief.my_kero",
+  "version": "0.1.0",
+  "build": 3,
+  "entry": "src/App.tsx",
+  "dependencies": { "backend": { "path": "ext/backend" } },
+  "appearance": "system",
+  "theme": "theme.json",
+  "capabilities": { "statusBar": true, "picker": true, "clipboard": true }
+}

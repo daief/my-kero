@@ -1,0 +1,10 @@
+dist/
+*.exe
+diagnostic-config.json
+/tmp/
+node_modules/
+.trash/
+.nsh/
+target/
+
+.mcp.json

@@ -1,0 +1,4 @@
+# 应用根的 workspace：crate 都在 ext/ 下，新增目录自动成为成员。
+[workspace]
+members = ["ext/*"]
+resolver = "3"
