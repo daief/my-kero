@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "build": 3,
   "entry": "src/App.tsx",
+  "icon": "assets/icon.png",
   "dependencies": { "backend": { "path": "ext/backend" } },
   "appearance": "system",
   "theme": "theme.json",
