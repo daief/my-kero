@@ -1,5 +1,5 @@
 import { AnimatedValue, Clipboard, colorScheme, Keyboard, keyboardFrame, safeArea, Scroll, signal, Text, View, type Accessor, type Bounds, type GestureResponderEvent, type ViewRef } from 'nsh';
-import { Button, Input, Sheet, Switch } from 'nsh/base';
+import { Button, Input, Radio, RadioGroup, Sheet, Switch } from 'nsh/base';
 import type { Host } from './host';
 import type { RemoteState } from './connection';
 import { call } from './connection';
@@ -376,13 +376,23 @@ export function HostPage(props: Ctx) {
       <Field label="服务器地址" testID="host-address" value={draft().address} placeholder="用户名@主机" onChange={value => props.update('address', value)} />
     </View>
     <View class="flex-row gap-3 items-end">
-      <Field class="w-[76px]" label="端口" testID="host-port" numeric value={draft().port} height={40} onChange={value => props.update('port', value)} />
-      <View class="flex-1 min-w-0 gap-1.5">
-        <Text class="text-[12.5px] text-muted-foreground">服务器系统</Text>
-        <View class="flex-row gap-2">
-          <Choice label="Linux" selected={!draft().windows} height={40} onPress={() => props.update('windows', false)} />
-          <Choice label="Windows" selected={draft().windows} height={40} onPress={() => props.update('windows', true)} />
-        </View>
+      <Field class="w-24" label="端口" testID="host-port" numeric value={draft().port} onChange={value => props.update('port', value)} />
+      <View class="flex-1 min-w-0 gap-2">
+        <Text class="text-sm text-muted-foreground">服务器系统</Text>
+        <RadioGroup axis="horizontal" accessibilityLabel="服务器系统" class="flex-row gap-5">
+          <Radio checked={!draft().windows} onChange={() => props.update('windows', false)} class="flex-row h-12 items-center gap-2">
+            <View class={'size-[18px] items-center justify-center rounded-full border ' + (draft().windows ? 'border-input' : 'border-primary')}>
+              <View class={'size-2.5 rounded-full ' + (draft().windows ? 'bg-transparent' : 'bg-primary')} />
+            </View>
+            <Text class="text-[15px] text-foreground">Linux</Text>
+          </Radio>
+          <Radio checked={draft().windows} onChange={() => props.update('windows', true)} class="flex-row h-12 items-center gap-2">
+            <View class={'size-[18px] items-center justify-center rounded-full border ' + (draft().windows ? 'border-primary' : 'border-input')}>
+              <View class={'size-2.5 rounded-full ' + (draft().windows ? 'bg-primary' : 'bg-transparent')} />
+            </View>
+            <Text class="text-[15px] text-foreground">Windows</Text>
+          </Radio>
+        </RadioGroup>
       </View>
     </View>
     <View class="gap-1.5">

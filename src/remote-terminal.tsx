@@ -544,7 +544,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
         </View>;
       }}</Each>
       <If when={ready()}>
-        <Scroll horizontal ref={ref => { barScrollRef = ref; }} class="w-full" scrollable={!dragging()}
+        <Scroll horizontal ref={ref => { barScrollRef = ref; }} class="w-full" scrollable={!dragging()} keyboardShouldPersistTaps="always"
           contentClass="flex-row gap-2 pt-2 pr-2 pb-3"
           onScroll={event => {
             barWidth = event.size.width;
