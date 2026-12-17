@@ -9,6 +9,8 @@ test('validates addresses, ports and persisted host records', () => {
   expect(validateHost({ ...host, port: '65536' })).toBe('端口应为 1–65535');
   expect(validateHost({ ...host, address: 'host' })).toBe('地址格式：用户名@主机');
   expect(parseHosts(JSON.stringify([host]))).toEqual([host]);
+  const legacy = { ...host, id: 'old', windows: true };
+  expect(parseHosts(JSON.stringify([{ ...host, windows: undefined }, legacy])).map(h => h.id)).toEqual(['one', 'old']);
   let rejected = false;
   try { parseHosts('[{"id":"broken"}]'); } catch { rejected = true; }
   expect(rejected).toBe(true);

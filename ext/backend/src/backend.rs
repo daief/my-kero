@@ -262,7 +262,7 @@ impl Backend {
         epoch: u64,
         cancel: CancellationToken,
     ) -> Result<Value> {
-        let config: Config = serde_json::from_value(params)?;
+        let mut config: Config = serde_json::from_value(params)?;
         ensure!(
             !config.id.is_empty() && config.id.len() <= 64,
             "主机标识无效"
@@ -298,6 +298,7 @@ impl Backend {
                     "连接已取消"
                 );
                 let conn = state.conns.get_mut(&host).unwrap();
+                config.windows = Some(client.windows);
                 conn.client = Some(client);
                 conn.config = Some(config);
                 Ok(json!({"epoch":epoch, "state":remote}))
@@ -549,7 +550,7 @@ impl Backend {
                 ensure!(conn.is_some_and(|conn| conn.epoch == epoch
                     && conn.upload.as_ref().is_some_and(|upload| upload.id == id)
                     && conn.terminal.as_ref().is_some_and(|term| term.token == token)), "终端已切换，图片路径未插入");
-                Ok(json!({"text":transport::quote(path, config.windows)}))
+                Ok(json!({"text":transport::quote(path, client.windows)}))
             }) => result.map_err(anyhow::Error::from).and_then(|result| result),
         };
         cancel.cancel();

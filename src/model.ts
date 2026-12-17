@@ -12,10 +12,6 @@ export function hostTarget(host: Host) {
   return `${host.address}:${host.port}`;
 }
 
-export function hostOS(host: Host) {
-  return host.windows ? 'Windows' : 'Linux / macOS';
-}
-
 export function trustKey(host: Host) {
   return `kero.trust:${host.address}:${host.port}`;
 }

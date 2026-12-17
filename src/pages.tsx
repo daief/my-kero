@@ -1,5 +1,5 @@
 import { AnimatedValue, Clipboard, colorScheme, Keyboard, keyboardFrame, safeArea, Scroll, signal, Text, View, type Accessor, type Bounds, type GestureResponderEvent, type ViewRef } from 'nsh';
-import { Button, Input, Radio, RadioGroup, Sheet, Switch } from 'nsh/base';
+import { Button, Input, Sheet, Switch } from 'nsh/base';
 import type { Host } from './host';
 import type { RemoteState } from './connection';
 import { call } from './connection';
@@ -377,26 +377,7 @@ export function HostPage(props: Ctx) {
     </View>
     <View class="flex-row gap-3 items-end">
       <Field class="w-24" label="端口" testID="host-port" numeric value={draft().port} onChange={value => props.update('port', value)} />
-      <View class="flex-1 min-w-0 gap-2">
-        <Text class="text-sm text-muted-foreground">服务器系统</Text>
-        <RadioGroup axis="horizontal" accessibilityLabel="服务器系统" class="flex-row gap-5">
-          <Radio checked={!draft().windows} onChange={() => props.update('windows', false)} class="flex-row h-12 items-center gap-2">
-            <View class={'size-[18px] items-center justify-center rounded-full border ' + (draft().windows ? 'border-input' : 'border-primary')}>
-              <View class={'size-2.5 rounded-full ' + (draft().windows ? 'bg-transparent' : 'bg-primary')} />
-            </View>
-            <Text class="text-[15px] text-foreground">Linux</Text>
-          </Radio>
-          <Radio checked={draft().windows} onChange={() => props.update('windows', true)} class="flex-row h-12 items-center gap-2">
-            <View class={'size-[18px] items-center justify-center rounded-full border ' + (draft().windows ? 'border-primary' : 'border-input')}>
-              <View class={'size-2.5 rounded-full ' + (draft().windows ? 'bg-primary' : 'bg-transparent')} />
-            </View>
-            <Text class="text-[15px] text-foreground">Windows</Text>
-          </Radio>
-        </RadioGroup>
-      </View>
-    </View>
-    <View class="gap-1.5">
-      <Field label="别名（选填）" value={draft().alias} onChange={value => props.update('alias', value)} />
+      <Field class="flex-1 min-w-0" label="别名（选填）" value={draft().alias} onChange={value => props.update('alias', value)} />
     </View>
     <Switch checked={draft().auto} onChange={event => props.update('auto', event.checked)} class="flex-row-reverse items-center justify-between gap-3 min-h-11 focus-visible:outline-2 focus-visible:outline-ring"
       trackClass="w-11 h-6 rounded-full bg-secondary checked:bg-primary" thumbClass="w-5 h-5 m-0.5 rounded-full bg-foreground checked:bg-primary-foreground checked:translate-x-5">

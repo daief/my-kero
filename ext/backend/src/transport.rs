@@ -35,8 +35,8 @@ pub struct Config {
     pub host: String,
     pub port: String,
     pub user: String,
-    #[serde(default)]
-    pub windows: bool,
+    #[serde(skip)]
+    pub windows: Option<bool>,
     #[serde(default)]
     pub binary: String,
     #[serde(default)]
@@ -76,6 +76,7 @@ impl Drop for PendingReply {
 }
 
 pub struct Client {
+    pub windows: bool,
     open: mpsc::Sender<oneshot::Sender<Result<yamux::Stream, yamux::ConnectionError>>>,
     writer: tokio::sync::Mutex<WriteHalf<BufReader<Stream>>>,
     pending: Pending,
@@ -178,8 +179,22 @@ pub async fn dial(
         .success(),
         "SSH 密钥认证失败"
     );
+    let windows = match config.windows {
+        Some(windows) => windows,
+        None => {
+            let probe = ssh.channel_open_session().await?;
+            probe.exec(true, "echo kero-%OS%-$env:OS").await?;
+            let mut output = Vec::new();
+            probe
+                .into_stream()
+                .take(8192)
+                .read_to_end(&mut output)
+                .await?;
+            detect_windows(&String::from_utf8_lossy(&output))?
+        }
+    };
     let channel = ssh.channel_open_session().await?;
-    channel.exec(true, bridge_command(config)).await?;
+    channel.exec(true, bridge_command(config, windows)).await?;
     let mut link = BufReader::new(channel.into_stream());
     json_line(&mut link, &json!({"kind":"mux", "mux":1, "version":3, "client":"Kero Mobile Rust 0.1", "compress":["deflate"]})).await?;
     let mut welcome = None;
@@ -219,6 +234,7 @@ pub async fn dial(
     let (read, write) = tokio::io::split(reader);
     let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
     let client = Arc::new(Client {
+        windows,
         open,
         writer: tokio::sync::Mutex::new(write),
         pending: pending.clone(),
@@ -356,6 +372,33 @@ pub async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> Result<(u8, Vec
     Ok((kind, bytes))
 }
 
+fn detect_windows(output: &str) -> Result<bool> {
+    // CMD 展开 %OS%，PowerShell 展开 $env:OS，Unix shell 只展开 $env。
+    for line in output.lines().rev() {
+        match line.trim() {
+            "kero-Windows_NT-$env:OS" | "kero-%OS%-Windows_NT" => return Ok(true),
+            s if s.starts_with("kero-%OS%-") && s.ends_with(":OS") => return Ok(false),
+            _ => (),
+        }
+    }
+    bail!("无法识别 SSH 远程 Shell")
+}
+
+#[test]
+fn detects_ssh_shell_for_uploaded_paths() {
+    for output in [
+        "kero-Windows_NT-$env:OS\r\n",
+        "banner\r\nkero-%OS%-Windows_NT\r\n",
+    ] {
+        assert_eq!(quote("a'b", detect_windows(output).unwrap()), "'a''b'");
+    }
+    assert_eq!(
+        quote("a'b", detect_windows("kero-%OS%-:OS\n").unwrap()),
+        "'a'\"'\"'b'"
+    );
+    assert!(detect_windows("banner only").is_err());
+}
+
 pub fn quote(path: &str, windows: bool) -> String {
     format!(
         "'{}'",
@@ -367,8 +410,8 @@ pub fn quote(path: &str, windows: bool) -> String {
     )
 }
 
-fn bridge_command(config: &Config) -> String {
-    if config.windows {
+fn bridge_command(config: &Config, windows: bool) -> String {
+    if windows {
         let find = if config.binary.is_empty() {
             "$k = @(($env:LOCALAPPDATA + '\\Programs\\kero-server\\kero.exe'), ($env:APPDATA + '\\kero\\bin\\kero.exe')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1; if (-not $k) { $k = (Get-Command kero -CommandType Application -ErrorAction Ignore | Select-Object -First 1).Source }; ".into()
         } else {

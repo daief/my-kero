@@ -214,7 +214,7 @@ function App() {
       const fingerprint = await Storage.getItem(trustKey(target)) || '';
       if (generation !== (generations.get(id) || 0)) return;
       const params = { id, host: target.address.slice(at + 1).replace(/^\[|\]$/g, ''), user: target.address.slice(0, at),
-        port: target.port, windows: target.windows, binary: target.binary,
+        port: target.port, binary: target.binary,
         fingerprint };
       const result = await call<{ epoch?: number; state?: RemoteState; trust?: string; changed?: boolean }>('connect', params);
       if (generation !== (generations.get(id) || 0)) return;
