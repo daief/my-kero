@@ -132,6 +132,10 @@ test('connects through the host and acknowledges only the current terminal outpu
   await app.host.send('kero', { ...event, id: 7, data: Buffer.from('合并输出二\r\n').toString('base64') });
   await app.waitFor('合并输出一合并输出二');
   expect(acknowledgements.slice(-2)).toEqual([6, 7]);
+  // 点终端曾聚焦内置输入或草稿框，空输入时退格会误发给远端。
+  await app.press('id:remote-terminal');
+  await app.keyboard.press('backspace');
+  expect(inputs).toEqual([]);
   await app.drag('id:terminal-surface', { y: 72 });
   expect(inputs.length).toBe(0);
   await app.host.send('kero', { ...event, id: 4, data: Buffer.from('\x1b[?1003;1006h').toString('base64') });
@@ -139,6 +143,8 @@ test('connects through the host and acknowledges only the current terminal outpu
   expect(inputs.some(data => /\x1b\[<64;\d+;\d+M/.test(data))).toBe(true);
   await app.drag('id:terminal-surface', { y: -72 });
   expect(inputs.some(data => /\x1b\[<65;\d+;\d+M/.test(data))).toBe(true);
+  await app.keyboard.press('backspace');
+  expect(inputs).not.toContain('\x7f');
   await app.host.send('kero', { ...event, id: 5, data: Buffer.from('\x1b[?1003l').toString('base64') });
   const wheelInputs = inputs.length;
   await app.drag('id:terminal-surface', { y: 72 });

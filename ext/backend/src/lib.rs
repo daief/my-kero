@@ -5,7 +5,7 @@ mod transport;
 mod trust;
 
 use nsh_core::{
-    JsonValue,
+    JsonValue, TouchEvent, TouchPhase,
     element::{CallCx, Callback, Later, Local, Stop, System},
     prelude::*,
 };
@@ -117,7 +117,30 @@ fn dispatch(
     }))
 }
 
+#[derive(Clone, PartialEq, Props)]
+pub struct TerminalOutputProps {
+    /// 可滚动、可选字的终端内容。
+    pub children: Prop<Children>,
+}
+
+/// 阻止点按终端时聚焦 NSH Terminal 的隐藏输入框。
+#[component]
+pub fn TerminalOutput(props: TerminalOutputProps, _cx: Scope<NoEvent>) -> impl IntoElement {
+    let output = element_ref();
+    view()
+        .element_ref(&output)
+        .on_touch(move |event: &TouchEvent| {
+            if matches!(event.phase, TouchPhase::Start | TouchPhase::End) {
+                output.cancel_press();
+            }
+        })
+        .child(props.children)
+}
+
 #[native_module("backend")]
 fn native(registry: &mut Registry) {
-    registry.module::<Kero>().assets(assets!());
+    registry
+        .module::<Kero>()
+        .register::<TerminalOutput>()
+        .assets(assets!());
 }

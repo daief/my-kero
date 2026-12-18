@@ -1,4 +1,5 @@
 import { Buffer } from 'buffer';
+import { TerminalOutput } from 'backend';
 import { Clipboard, cleanup, effect, Keyboard, keyboardFrame, Picker, safeArea, Scroll, signal, Storage, Text, token as tokenValue, View,
   AnimatedValue, Easing, type Signal, type InputRef, type ViewRef, type ScrollRef, type GestureResponderEvent, type Bounds } from 'nsh';
 import { Carousel, CarouselContent, CarouselItem, Input, Terminal, type TerminalRef } from 'nsh/base';
@@ -484,7 +485,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
       </View>
     </If>
     <View class="flex-1 min-h-0 overflow-hidden rounded-xl border border-border bg-card p-2.5">
-      <View ref={ref => { surface = ref; }} testID="terminal-surface" class="flex-1 min-h-0 overflow-hidden justify-end" onPress={() => draftInput?.focus()}
+      <View ref={ref => { surface = ref; }} testID="terminal-surface" class="flex-1 min-h-0 overflow-hidden justify-end"
       onLayout={event => { terminalWidth = Math.max(1, event.bounds.size.width); terminalHeight = Math.max(1, event.bounds.size.height);
         // 只有输入区最紧凑时才重新量终端高度：键盘、多行草稿、快捷键面板都只从上面
         // 裁掉可视区，终端本身尺寸不变，远端 pty 不重排、不重画。
@@ -503,12 +504,14 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
       onResponderMove={scrollTerminal}
       onResponderRelease={() => { scroll.release(Date.now()); scheduleScroll(); }}
       onResponderTerminate={stopScroll} onResponderTerminationRequest={() => false}>
-      <Terminal ref={ref => { void attach(ref); }} testID="remote-terminal" style={{ height: paneHeight() }}
-        class={'bg-card leading-[' + (fontSize() + 5) + 'px]'} accessibilityLabel="远程终端"
-        fontFamily="JetBrainsMono Nerd Font" fontSize={fontSize()} lineHeight={fontSize() + 5} scrollback={5000} cursorClass="bg-foreground/60"
-        onData={event => { if (ready()) void send('input', { data: event.data }).catch(report); }}
-        onResize={event => { cols = Math.max(2, event.cols); rows = Math.max(1, event.rows);
-          if (ready() && paneHeight() > 0) void send('resize', { cols, rows }).catch(report); }} />
+      <TerminalOutput class="shrink-0">
+        <Terminal ref={ref => { void attach(ref); }} testID="remote-terminal" style={{ height: paneHeight() }}
+          class={'bg-card leading-[' + (fontSize() + 5) + 'px]'} accessibilityLabel="远程终端"
+          fontFamily="JetBrainsMono Nerd Font" fontSize={fontSize()} lineHeight={fontSize() + 5} scrollback={5000} cursorClass="bg-foreground/60"
+          onData={event => { if (ready()) void send('input', { data: event.data }).catch(report); }}
+          onResize={event => { cols = Math.max(2, event.cols); rows = Math.max(1, event.rows);
+            if (ready() && paneHeight() > 0) void send('resize', { cols, rows }).catch(report); }} />
+      </TerminalOutput>
       </View>
     </View>
     <View class="gap-2">
