@@ -3,13 +3,14 @@ import { AlertDialog, Button, createNavStack, NavPage, NavStack } from 'nsh/base
 import { BackHandler } from 'nsh/mobile';
 import { call, onEvent, type RemoteState } from './connection';
 import { emptyHost, parseHosts, validateHost, type Host } from './host';
-import { hostLabel, hostTarget, projectDir as lookupProjectDir, projectName as lookupProjectName,
+import { hostLabel, projectDir as lookupProjectDir, projectName as lookupProjectName,
   terminalEntries, trustKey, type Entry } from './model';
-import { AppearancePage, HomePage, HostPage, NewProjectPage, NewSessionPage, SettingsDrawer, SshPage, TerminalPanel, TrustPage,
-  type Connection, type Ctx, type Route, type Trust } from './pages';
+import { AppearancePage, HomePage, HostPage, LanguagePage, NewProjectPage, NewSessionPage, SettingsDrawer, SshPage, TerminalPanel,
+  type Connection, type Ctx, type Route } from './pages';
 import { applyAppearanceMode, appearanceMode, applyPalette, isAppearanceMode, isPalette, palette, washBackground } from './themes';
 import { RemoteTerminal } from './remote-terminal';
 import { Action, StatusIcon } from './ui';
+import { applyLanguage, errorText, tr } from './language';
 
 const storageKey = 'kero.hosts.v1';
 const appearanceKey = 'kero.appearance.v1';
@@ -31,16 +32,15 @@ function App() {
   const remotes = signal<Record<string, RemoteState>>({});
   const current = signal('');
   const connections = signal<Record<string, Connection>>({});
-  const statuses = signal<Record<string, string>>({});
+  const statuses = signal<Record<string, () => string>>({});
   const epochs = signal<Record<string, number>>({});
   // 终端页的重挂键：只在真正连上（含重连成功）时变化，断线重试期间保持不变，
   // 这样已渲染的内容留在屏幕上，重连回来再换成新会话重画。
   const terminalEpochs = signal<Record<string, number>>({});
   const project = signal('');
-  const trust = signal<Trust | null>(null);
+  const pinning = new Map<string, Promise<string>>();
   const loading = signal(true);
   const storageError = signal(false);
-  // 已有密钥时首页不再给 SSH 入口；启动时问一次，导入或生成后由页面回报。
   const hasKey = signal(false);
   void call<{ publicKey?: string }>('identity', { operation: 'get' })
     .then(result => hasKey.set(!!result?.publicKey)).catch(() => hasKey.set(false));
@@ -60,12 +60,12 @@ function App() {
 
   const remoteOf = (id: string) => remotes()[id] || emptyState;
   const connOf = (id: string) => connections()[id] || 'idle';
-  const statusOf = (id: string) => statuses()[id] || '未连接';
+  const statusOf = (id: string) => statuses()[id]?.() || tr('未连接', 'Disconnected');
   const epochOf = (id: string) => epochs()[id] || 0;
   const terminalEpoch = (id: string) => terminalEpochs()[id] || 0;
   const remote = () => remoteOf(current());
   function setConn(id: string, value: Connection) { connections.update(map => ({ ...map, [id]: value })); }
-  function setStatus(id: string, value: string) { statuses.update(map => ({ ...map, [id]: value })); }
+  function setStatus(id: string, value: () => string) { statuses.update(map => ({ ...map, [id]: value })); }
   function setEpoch(id: string, value: number) { epochs.update(map => ({ ...map, [id]: value })); }
   function setSessionEpoch(id: string, value: number) { terminalEpochs.update(map => ({ ...map, [id]: value })); }
   function setRemote(id: string, value: RemoteState) { remotes.update(map => ({ ...map, [id]: value })); }
@@ -91,10 +91,10 @@ function App() {
     setConn(id, 'connecting');
     // 后台不发重试：回到前台会立刻连一次，退避只在前后台持续失败时才拉长。
     if (lifecycle() === 'background') {
-      setStatus(id, '连接中断，回到前台后重连');
+      setStatus(id, () => tr('连接中断，回到前台后重连', 'Disconnected. Reconnecting when you return.'));
       return;
     }
-    setStatus(id, '连接中断，' + delay / 1000 + ' 秒后重连');
+    setStatus(id, () => tr(`连接中断，${delay / 1000} 秒后重连`, `Disconnected. Retrying in ${delay / 1000}s.`));
     retryDelays.set(id, Math.min(delay * 2, 30000));
     retryTimers.set(id, setTimeout(() => { retryTimers.delete(id); void connectTo(target, true); }, delay));
   }
@@ -115,7 +115,7 @@ function App() {
 
   const hostNameOf = (id: string) => {
     const item = hosts().find(host => host.id === id);
-    return item ? hostLabel(item) : '未连接';
+    return item ? hostLabel(item) : tr('未连接', 'Disconnected');
   };
   const hostName = () => hostNameOf(current());
   const entriesOf = (id: string) => terminalEntries(remoteOf(id).sessions || []);
@@ -129,14 +129,14 @@ function App() {
   const projectDirectory = () => lookupProjectDir(remote().projects || [], project());
   const titleFor = (target: Route) => {
     switch (target.name) {
-      case 'hosts': return '主机';
-      case 'host': return draft().id ? '编辑主机' : '添加主机';
-      case 'new': return '新建终端';
-      case 'project': return '新建项目';
-      case 'ssh': return 'SSH 密钥';
-      case 'appearance': return '外观';
-      case 'trust': return '确认服务器身份';
-      default: return entriesOf(target.host).find(entry => entry.pane.id === target.pane)?.title || '终端';
+      case 'hosts': return tr('主机', 'Hosts');
+      case 'host': return draft().id ? tr('编辑主机', 'Edit host') : tr('添加主机', 'Add host');
+      case 'new': return tr('新建终端', 'New terminal');
+      case 'project': return tr('新建项目', 'New project');
+      case 'ssh': return tr('SSH 密钥', 'SSH key');
+      case 'appearance': return tr('外观', 'Appearance');
+      case 'language': return tr('语言', 'Language');
+      default: return entriesOf(target.host).find(entry => entry.pane.id === target.pane)?.title || tr('终端', 'Terminal');
     }
   };
   /** 标题下的一行：终端是主机和项目，新建终端是项目位置，其余页面不写。 */
@@ -169,11 +169,11 @@ function App() {
 
   function accept(target: Host, result: { epoch?: number; state?: RemoteState }, reconnecting: boolean) {
     const id = target.id;
-    if (!result.epoch || !result.state) throw new Error('服务器未返回会话状态');
+    if (!result.epoch || !result.state) throw new Error(tr('服务器未返回会话状态', 'The host did not return session data.'));
     setEpoch(id, result.epoch);
     setSessionEpoch(id, result.epoch);
     setRemote(id, result.state);
-    setStatus(id, '已连接');
+    setStatus(id, () => tr('已连接', 'Connected'));
     setConn(id, 'online');
     forget(id);
     if (current() === id) notice.set('');
@@ -182,7 +182,7 @@ function App() {
       if (current() === id && top.name === 'terminal' && top.host === id
         && !terminalEntries(result.state.sessions || []).some(entry => entry.pane.id === top.pane)) {
         nav.pop();
-        notice.set('原终端已结束');
+        notice.set(tr('原终端已结束', 'The terminal session ended.'));
       }
     } else {
       nav.setRoutes([HOME]);
@@ -206,29 +206,40 @@ function App() {
       setRemote(id, emptyState);
     }
     setConn(id, 'connecting');
-    setStatus(id, reconnecting ? '正在重连…' : '正在连接…');
+    setStatus(id, () => reconnecting ? tr('正在重连…', 'Reconnecting…') : tr('正在连接…', 'Connecting…'));
     if (current() === id) notice.set('');
-    trust.set(null);
     try {
       const at = target.address.lastIndexOf('@');
-      const fingerprint = await Storage.getItem(trustKey(target)) || '';
+      const key = trustKey(target);
+      const fingerprint = await Storage.getItem(key) || '';
       if (generation !== (generations.get(id) || 0)) return;
       const params = { id, host: target.address.slice(at + 1).replace(/^\[|\]$/g, ''), user: target.address.slice(0, at),
         port: target.port, binary: target.binary,
         fingerprint };
-      const result = await call<{ epoch?: number; state?: RemoteState; trust?: string; changed?: boolean }>('connect', params);
+      const dial = () => call<{ epoch?: number; state?: RemoteState; trust?: string; changed?: boolean }>('connect', params);
+      let result = await dial();
       if (generation !== (generations.get(id) || 0)) return;
-      if (result.trust) {
-        if (result.changed) {
-          setConn(id, 'error');
-          setStatus(id, '连接失败');
-          if (current() === id) notice.set('服务器主机密钥已变化，连接已阻止。请先核实服务器。');
-          return;
+      if (result.trust && !result.changed && !fingerprint) {
+        // 同一地址的多条主机记录可能同时首次连接，只允许写入第一枚指纹。
+        let pin = pinning.get(key);
+        if (!pin) {
+          const offered = result.trust;
+          pin = Storage.getItem(key).then(async saved => {
+            if (saved) return saved;
+            await Storage.setItem(key, offered);
+            return offered;
+          }).finally(() => pinning.delete(key));
+          pinning.set(key, pin);
         }
-        trust.set({ host: id, address: hostTarget(target), fingerprint: result.trust, changed: false, key: trustKey(target) });
-        setConn(id, 'idle');
-        setStatus(id, '等待确认主机指纹');
-        nav.push({ name: 'trust' });
+        params.fingerprint = await pin;
+        if (generation !== (generations.get(id) || 0)) return;
+        if (params.fingerprint === result.trust) result = await dial();
+        if (generation !== (generations.get(id) || 0)) return;
+      }
+      if (result.trust || result.changed) {
+        setConn(id, 'error');
+        setStatus(id, () => tr('连接失败', 'Connection failed'));
+        if (current() === id) notice.set(tr('服务器主机密钥已变化，连接已阻止。请先核实服务器。', 'The host key has changed. Connection blocked. Verify the host before reconnecting.'));
         return;
       }
       accept(target, result, reconnecting);
@@ -240,7 +251,7 @@ function App() {
         return;
       }
       setConn(id, 'error');
-      setStatus(id, '连接失败');
+      setStatus(id, () => tr('连接失败', 'Connection failed'));
       if (current() === id) notice.set(String(failure));
     }
   }
@@ -251,22 +262,11 @@ function App() {
     generations.set(id, (generations.get(id) || 0) + 1);
     forget(id);
     setConn(id, 'idle');
-    setStatus(id, '未连接');
+    setStatus(id, () => tr('未连接', 'Disconnected'));
     setEpoch(id, 0);
     setSessionEpoch(id, 0);
     setRemote(id, emptyState);
     try { await call('disconnect', { host: id }); } catch { /* the connection is gone already */ }
-  }
-
-  async function trustHost() {
-    const info = trust();
-    const target = hosts().find(item => item.id === info?.host);
-    if (!info || !target) return;
-    try { await Storage.setItem(info.key, info.fingerprint); }
-    catch (failure) { notice.set(String(failure)); return; }
-    trust.set(null);
-    nav.pop();
-    await connectTo(target);
   }
 
   async function load() {
@@ -292,7 +292,9 @@ function App() {
       if (isAppearanceMode(savedMode)) applyAppearanceMode(savedMode);
     } catch { /* the default theme stays */ }
   }
-  void load();
+  void Storage.getItem('kero.language').then(saved => {
+    if (saved === 'zh' || saved === 'en') applyLanguage(saved);
+  }).catch(() => {}).then(load);
   void restorePalette();
 
   function edit(target = emptyHost()) {
@@ -312,7 +314,7 @@ function App() {
       hosts.set(next);
       notice.set('');
       if (back) nav.pop();
-    } catch (failure) { notice.set('保存失败：' + String(failure)); }
+    } catch (failure) { notice.set(tr('保存失败：', 'Could not save: ') + String(failure)); }
     finally { busy.set(false); }
   }
   function save() {
@@ -324,8 +326,9 @@ function App() {
   }
   async function remove(target?: Host) {
     const host = target || draft();
-    const { action } = await AlertDialog.show({ title: '删除主机', description: '删除“' + hostLabel(host) + '”？只从本机移除配置，服务器不受影响。',
-      actions: [{ id: 'cancel', label: '取消', role: 'cancel' }, { id: 'delete', label: '删除', role: 'destructive' }] });
+    const { action } = await AlertDialog.show({ title: tr('删除主机', 'Delete host'),
+      description: tr(`删除“${hostLabel(host)}”？只从本机移除配置，服务器不受影响。`, `Remove “${hostLabel(host)}” from this device? The server will be unaffected.`),
+      actions: [{ id: 'cancel', label: tr('取消', 'Cancel'), role: 'cancel' }, { id: 'delete', label: tr('删除', 'Delete'), role: 'destructive' }] });
     if (action !== 'delete') return;
     await disconnect(host);
     if (current() === host.id) current.set('');
@@ -384,7 +387,7 @@ function App() {
   async function createProject(name: string, directory: string) {
     if (busy()) return;
     const host = current();
-    if (!host) { notice.set('先连接一台主机'); return; }
+    if (!host) { notice.set(tr('先连接一台主机', 'Connect to a host first.')); return; }
     busy.set(true);
     try {
       await call('rpc', { host, method: 'project.create', params: { name, dir: directory } });
@@ -396,9 +399,10 @@ function App() {
   }
 
   async function closeEntry(target: Host, entry: Entry) {
-    const { action } = await AlertDialog.show({ title: '删除终端',
-      description: '将结束“' + entry.title + '”所在会话中的所有终端任务。项目文件与工作树会保留。',
-      actions: [{ id: 'cancel', label: '取消', role: 'cancel' }, { id: 'delete', label: '删除', role: 'destructive' }] });
+    const { action } = await AlertDialog.show({ title: tr('删除终端', 'Delete terminal'),
+      description: tr(`将结束“${entry.title}”所在会话中的所有终端任务。项目文件与工作树会保留。`,
+        `All terminal tasks in the session containing “${entry.title}” will end. Project files and worktrees will be kept.`),
+      actions: [{ id: 'cancel', label: tr('取消', 'Cancel'), role: 'cancel' }, { id: 'delete', label: tr('删除', 'Delete'), role: 'destructive' }] });
     if (action !== 'delete') return;
     try {
       const host = target.id;
@@ -411,8 +415,12 @@ function App() {
 
   const ctx: Ctx = {
     hosts, draft, remoteOf, current, connectionOf: host => connOf(host.id), statusOf: host => statusOf(host.id),
-    trust, loading, hasKey, busy, storageError, notice,
+    loading, hasKey, busy, storageError, notice,
     palette,
+    setLanguage: value => {
+      applyLanguage(value);
+      void Storage.setItem('kero.language', value).catch(failure => notice.set(String(failure)));
+    },
     setPalette: name => {
       applyPalette(name);
       void Storage.setItem(appearanceKey, name).catch(failure => notice.set(String(failure)));
@@ -437,10 +445,9 @@ function App() {
     createProject: (name, directory) => { void createProject(name, directory); },
     moveHost,
     refresh: () => { void refresh(); },
-    trustHost: () => { void trustHost(); },
     newSession: (host, key) => { current.set(host.id); project.set(key); notice.set(''); nav.push({ name: 'new' }); },
     newProject: host => {
-      if (connOf(host.id) !== 'online') { notice.set('先连接这台主机'); return; }
+      if (connOf(host.id) !== 'online') { notice.set(tr('先连接这台主机', 'Connect to this host first.')); return; }
       current.set(host.id);
       notice.set('');
       nav.push({ name: 'project' });
@@ -449,7 +456,7 @@ function App() {
 
   function Banner() {
     return <If when={notice()}>
-      <Text class="border-l-2 border-destructive bg-destructive/10 px-4 py-3 text-sm leading-relaxed text-destructive">{notice()}</Text>
+      <Text class="border-l-2 border-destructive bg-destructive/10 px-4 py-3 text-sm leading-relaxed text-destructive">{errorText(notice())}</Text>
     </If>;
   }
 
@@ -458,17 +465,17 @@ function App() {
   function HomeHeader() {
     return <View class="flex-row items-center justify-between pl-5 pr-2 pt-3.5 pb-5">
       <View class="gap-1">
-        <Text role="header" class="text-[27px] font-bold text-foreground" style={{ letterSpacing: -0.4 }}>主机</Text>
+        <Text role="header" class="text-[27px] font-bold text-foreground" style={{ letterSpacing: -0.4 }}>{tr('主机', 'Hosts')}</Text>
         <If when={hosts().length > 0}>
           <View class="flex-row items-center gap-1.5">
             <View class={'size-1.5 rounded-full ' + (onlineCount() ? 'bg-working' : 'bg-muted-foreground opacity-40')} />
-            <Text class="text-[12.5px] text-muted-foreground">{onlineCount() + ' 台在线 · 共 ' + hosts().length + ' 台'}</Text>
+            <Text class="text-[12.5px] text-muted-foreground">{tr(`${onlineCount()} 台在线 · 共 ${hosts().length} 台`, `${onlineCount()} of ${hosts().length} online`)}</Text>
           </View>
         </If>
       </View>
       <View class="flex-row items-center">
-        <Action label="刷新会话" kind="quiet" icon="refresh" disabled={!onlineCount()} onPress={() => { void refresh(); }} />
-        <Action label="打开设置" kind="quiet" icon="sliders" testID="open-settings" onPress={() => settings.set(true)} />
+        <Action label={tr('刷新会话', 'Refresh sessions')} kind="quiet" icon="refresh" disabled={!onlineCount()} onPress={() => { void refresh(); }} />
+        <Action label={tr('打开设置', 'Open settings')} kind="quiet" icon="sliders" testID="open-settings" onPress={() => settings.set(true)} />
       </View>
     </View>;
   }
@@ -476,7 +483,7 @@ function App() {
   // 二级页的标题在顶栏里，和返回按钮同一行：长标题单行省略，不再把正文挤下去。
   function BackHeader(props: { title: string; subtitle?: string }) {
     return <View class="flex-row items-center gap-0.5 pl-1 pr-5 mb-2" style={{ height: 52 }}>
-      <Action label="返回" kind="quiet" icon="back" iconSize={22} onPress={() => nav.pop()} />
+      <Action label={tr('返回', 'Back')} kind="quiet" icon="back" iconSize={22} onPress={() => nav.pop()} />
       <View class="flex-1 min-w-0 justify-center gap-px">
         <Text role="header" class="text-base font-semibold text-foreground" style={{ numberOfLines: 1 }}>{props.title}</Text>
         <If when={!!props.subtitle}>
@@ -488,7 +495,7 @@ function App() {
 
   function TerminalHeader(props: { title: string; subtitle: string; status: string; unread: boolean; multiple: boolean }) {
     return <View class="flex-row items-center gap-0.5 pl-1 pr-2" style={{ height: 52 }}>
-      <Action label="返回" kind="quiet" icon="back" iconSize={22} onPress={() => nav.pop()} />
+      <Action label={tr('返回', 'Back')} kind="quiet" icon="back" iconSize={22} onPress={() => nav.pop()} />
       <View class="flex-1 min-w-0 gap-px">
         <View class="flex-row items-center gap-1.5">
           <StatusIcon status={props.status} unread={props.unread} size={14} />
@@ -497,7 +504,7 @@ function App() {
         <Text class="text-[11px] text-muted-foreground" style={{ numberOfLines: 1 }}>{props.subtitle}</Text>
       </View>
       <If when={props.multiple}>
-        <Action label="切换终端" kind="quiet" icon="layers" iconSize={18} onPress={() => panePanel.set(true)} />
+        <Action label={tr('切换终端', 'Switch terminal')} kind="quiet" icon="layers" iconSize={18} onPress={() => panePanel.set(true)} />
       </If>
     </View>;
   }
@@ -526,22 +533,19 @@ function App() {
 
   return <View class="flex-1 bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
     style={{ backgroundImage: wash() }}>
-    <NavStack state={nav} class="flex-1" onChange={change => {
-      if (trust() && !change.routes.some(item => item.name === 'trust')) {
-        const host = hosts().find(item => item.id === trust()?.host);
-        trust.set(null);
-        void disconnect(host);
-      }
-    }}>
+    <NavStack state={nav} class="flex-1">
       {target => {
         switch (target.name) {
           case 'hosts': return shell(target, <HomePage {...ctx} />);
           case 'host': return shell(target, <HostPage {...ctx} />);
           case 'new': return shell(target, <NewSessionPage {...ctx} />);
           case 'project': return shell(target, <NewProjectPage {...ctx} />);
-          case 'ssh': return shell(target, <SshPage onSaved={() => hasKey.set(true)} />);
+          case 'ssh': return shell(target, <SshPage onSaved={() => hasKey.set(true)} onNext={hosts().length || storageError() ? undefined : () => {
+            draft.set(emptyHost());
+            nav.replace({ name: 'host' });
+          }} />);
           case 'appearance': return shell(target, <AppearancePage {...ctx} />);
-          case 'trust': return shell(target, <TrustPage {...ctx} />);
+          case 'language': return shell(target, <LanguagePage {...ctx} />);
           case 'terminal': return shell(target,
             <If when={terminalEpoch(target.host) > 0}>
               <Each of={[terminalEpoch(target.host) + ':' + target.host + ':' + target.pane + ':' + attempt()]}>

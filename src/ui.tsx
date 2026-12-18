@@ -1,3 +1,4 @@
+import { tr } from './language';
 import { Animated, AnimatedValue, Canvas, Easing, Path2D, Scroll, Text, token, View, type JSX } from 'nsh';
 import { Button, Input, Sheet } from 'nsh/base';
 
@@ -17,6 +18,7 @@ const labels = {
 
 // 与设计稿同一套 lucide 图标（每个图标几个 path，逐个描边）。
 const paths = {
+  globe: ['M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0', 'M2 12h20', 'M12 2a16 16 0 0 1 0 20 16 16 0 0 1 0-20'],
   back: ["m15 18-6-6 6-6"],
   down: ["m6 9 6 6 6-6"],
   up: ["m18 15-6-6-6 6"],
@@ -219,7 +221,7 @@ export function Panel(props: { open: boolean; title: string; onClose(): void; sc
     popupClass="bg-card border-t border-border rounded-t-2xl px-1 pt-2 pb-[calc(20px+env(safe-area-inset-bottom))] shadow-[0_-10px_30px_#2F243333]">
     <View class="flex-row items-center gap-2 h-[52px] pl-3">
       <Text role="header" class="flex-1 min-w-0 text-lg text-foreground">{props.title}</Text>
-      <Action label="关闭面板" kind="quiet" icon="close" onPress={props.onClose} />
+      <Action label={tr('关闭面板', 'Close panel')} kind="quiet" icon="close" onPress={props.onClose} />
     </View>
     <Scroll class="max-h-[420px]" scrollable={props.scrollable ?? true} contentClass="gap-1 pb-1">{props.children}</Scroll>
   </Sheet>;

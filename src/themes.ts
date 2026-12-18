@@ -1,13 +1,14 @@
 import { setColorScheme, setTheme, signal, type Theme } from 'nsh';
+import { tr } from './language';
 
 // Kero's themes: a wash colors the window, a tone tints its cards, text and
 // programs. Both are ported from the desktop app so the two look alike.
 export type PaletteName = 'petal' | 'tide' | 'dusk';
 
 export const palettes: { name: PaletteName; label: string }[] = [
-  { name: 'petal', label: '花瓣' },
-  { name: 'tide', label: '潮汐' },
-  { name: 'dusk', label: '黄昏' },
+  { name: 'petal', get label() { return tr('花瓣', 'Petal'); } },
+  { name: 'tide', get label() { return tr('潮汐', 'Tide'); } },
+  { name: 'dusk', get label() { return tr('黄昏', 'Dusk'); } },
 ];
 
 interface Tone { hue: number; tint: number; vivid: number; accent: number }

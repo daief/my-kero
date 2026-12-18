@@ -1,3 +1,4 @@
+import { tr } from './language';
 import type { Host } from './host';
 import type { Pane, Project, Session } from './connection';
 
@@ -28,7 +29,7 @@ export function sessionTitle(session: Session) {
 }
 
 export function sessionStatus(status = '') {
-  return ({ working: '运行中', waiting: '等待输入', error: '出错', exited: '已退出', idle: '空闲' } as Record<string, string>)[status] || '空闲';
+  return ({ working: tr('运行中', 'Running'), waiting: tr('等待输入', 'Waiting for input'), error: tr('出错', 'Error'), exited: tr('已退出', 'Exited'), idle: tr('空闲', 'Idle') } as Record<string, string>)[status] || tr('空闲', 'Idle');
 }
 
 export function terminalEntries(sessions: Session[]): Entry[] {
@@ -43,7 +44,7 @@ export function terminalEntries(sessions: Session[]): Entry[] {
 function groups(projects: Project[], sessions: Session[]) {
   const list = projects.map(project => ({ ...project, sessions: [] as Session[] }));
   const byID = new Map(list.map(group => [group.id, group]));
-  const ungrouped = { id: '', name: '未分组', dir: '', sessions: [] as Session[], ungrouped: true };
+  const ungrouped = { id: '', name: tr('未分组', 'Ungrouped'), dir: '', sessions: [] as Session[], ungrouped: true };
   for (const session of sessions) ((session.project ? byID.get(session.project) : undefined) || ungrouped).sessions.push(session);
   return { list, ungrouped };
 }
@@ -60,7 +61,7 @@ export function projectSummaries(projects: Project[], sessions: Session[]): Summ
 }
 
 export function projectName(projects: Project[], key: string) {
-  return projects.find(project => project.id === key)?.name || '未分组';
+  return projects.find(project => project.id === key)?.name || tr('未分组', 'Ungrouped');
 }
 
 export function projectDir(projects: Project[], key: string) {

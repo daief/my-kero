@@ -1,3 +1,4 @@
+import { errorText, tr } from './language';
 import { Buffer } from 'buffer';
 import { TerminalOutput } from 'backend';
 import { Clipboard, cleanup, effect, Keyboard, keyboardFrame, Picker, safeArea, Scroll, signal, Storage, Text, token as tokenValue, View,
@@ -335,7 +336,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
         }
       }
     }
-    if (event.type === 'terminal-end') { flushOutput(); ready.set(false); uploadController?.abort(); error.set('终端已断开'); }
+    if (event.type === 'terminal-end') { flushOutput(); ready.set(false); uploadController?.abort(); error.set(tr('终端已断开', 'Terminal disconnected')); }
   });
   // 离开终端页时输入框随组件卸载：焦点没了但系统键盘还挂着，这里一并收起。
   cleanup(() => { disposed = true; cancelHold(); cancelModDrag(); stopScroll(); if (outputFrame) cancelAnimationFrame(outputFrame); pendingOutput = ''; ready.set(false); uploadController?.abort(); Keyboard.dismiss(); void send('detach', {}).catch(() => {}); });
@@ -385,7 +386,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
     error.set('');
     try {
       const images = await Picker.pickImages({ multiple: true, limit: 4, maxDimension: 2048, quality: .85 });
-      if (images.length > 4) throw new Error('每次最多选择 4 张图片');
+      if (images.length > 4) throw new Error(tr('每次最多选择 4 张图片', 'Select up to 4 images at a time'));
       for (const image of images) {
         if (disposed || controller.signal.aborted) return;
         const path = await uploadImage(image.file, props.host, token, controller.signal);
@@ -405,7 +406,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
   }
   const ring = () => tokenValue('primary');
   function Chip(props: { label: string; index: number }) {
-    return <View testID={'bar-' + props.label} accessibilityLabel={'快捷 ' + props.label}
+    return <View testID={'bar-' + props.label} accessibilityLabel={tr('快捷 ', 'Shortcut ') + props.label}
       onLayout={event => {
         barBounds[props.index] = event.bounds;
         // 换位后按键的布局变了，位移跟着补到新位置，手指按住的那一格才不跳。
@@ -432,7 +433,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
   }
   // 面板上的一格键：34 宽、40 高，触控区用 hitSlop 补回 40。
   function KeyCell(props: { label: string }) {
-    return <View testID={'key-' + props.label} accessibilityLabel={'按键 ' + props.label}
+    return <View testID={'key-' + props.label} accessibilityLabel={tr('按键 ', 'Key ') + props.label}
       onPress={() => tapKey(props.label)} hitSlop={3}
       class="relative h-10 items-center justify-center rounded-lg border border-border bg-card active:bg-muted"
       style={{ width: keyW() }}>
@@ -448,7 +449,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
   }
   function ModifierKey(props: { label: string; index: number }) {
     const active = () => modifier() === props.label;
-    return <View testID={'mod-' + props.label} accessibilityLabel={'修饰键 ' + props.label}
+    return <View testID={'mod-' + props.label} accessibilityLabel={tr('修饰键 ', 'Modifier ') + props.label}
       onLayout={event => {
         modBounds[props.index] = event.bounds;
         if (modPress && modPress.label === props.label) modShift.set(modPress.x - (event.bounds.origin.x + modPress.grab));
@@ -468,7 +469,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
       <Text class="text-[13px] font-medium text-foreground">{props.label}</Text>
       <If when={editing()}>
         {/* 管理模式下右上角的拖拽柄：按住左右拖换修饰键顺序。 */}
-        <View testID={'grip-' + props.label} accessibilityLabel={'调整 ' + props.label + ' 的顺序'}
+        <View testID={'grip-' + props.label} accessibilityLabel={tr(`调整 ${props.label} 的顺序`, `Reorder ${props.label}`)}
           class="absolute size-3 items-center justify-center rounded-[3px] bg-primary"
           style={{ right: -4, top: -4, pointerEvents: 'none' }}>
           <Icon name="grip" size={9} color="primary-foreground" />
@@ -481,7 +482,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
     <If when={error()}>
       <View class="flex-row items-center gap-1.5 pl-1">
         <Icon name="alert" size={14} color="destructive" />
-        <Text class="text-[12px] text-destructive" style={{ numberOfLines: 1 }}>{error()}</Text>
+        <Text class="text-[12px] text-destructive" style={{ numberOfLines: 1 }}>{errorText(error())}</Text>
       </View>
     </If>
     <View class="flex-1 min-h-0 overflow-hidden rounded-xl border border-border bg-card p-2.5">
@@ -506,7 +507,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
       onResponderTerminate={stopScroll} onResponderTerminationRequest={() => false}>
       <TerminalOutput class="shrink-0">
         <Terminal ref={ref => { void attach(ref); }} testID="remote-terminal" style={{ height: paneHeight() }}
-          class={'bg-card leading-[' + (fontSize() + 5) + 'px]'} accessibilityLabel="远程终端"
+          class={'bg-card leading-[' + (fontSize() + 5) + 'px]'} accessibilityLabel={tr('远程终端', 'Remote terminal')}
           fontFamily="JetBrainsMono Nerd Font" fontSize={fontSize()} lineHeight={fontSize() + 5} scrollback={5000} cursorClass="bg-foreground/60"
           onData={event => { if (ready()) void send('input', { data: event.data }).catch(report); }}
           onResize={event => { cols = Math.max(2, event.cols); rows = Math.max(1, event.rows);
@@ -521,13 +522,13 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
           {/* 展开图标在输入框左上，图片在左下；加号和发送在输入框右下的同一行。 */}
           <View class={'shrink-0 w-10 ' + (grown() ? 'justify-between' : 'justify-end')}>
             <If when={grown()}>
-              <Action label="展开输入" icon="maximize" kind="quiet" small onPress={openEditor} />
+              <Action label={tr('展开输入', 'Expand editor')} icon="maximize" kind="quiet" small onPress={openEditor} />
             </If>
-            <Action label={uploading() ? '上传中…' : '图片'} testID="attach-image" icon="image" kind="quiet" small
-              accessibilityLabel="添加图片" disabled={!ready() || uploading() || composing()} onPress={() => { void attachImages(); }} />
+            <Action label={uploading() ? tr('上传中…', 'Uploading…') : tr('图片', 'Image')} testID="attach-image" icon="image" kind="quiet" small
+              accessibilityLabel={tr('添加图片', 'Add image')} disabled={!ready() || uploading() || composing()} onPress={() => { void attachImages(); }} />
           </View>
           <View class="flex-1 min-w-0">
-            <Input ref={ref => { draftInput = ref; if (nextSelection !== undefined) { ref.setSelection(nextSelection); nextSelection = undefined; } }} testID="terminal-draft" accessibilityLabel="本地输入草稿"
+            <Input ref={ref => { draftInput = ref; if (nextSelection !== undefined) { ref.setSelection(nextSelection); nextSelection = undefined; } }} testID="terminal-draft" accessibilityLabel={tr('本地输入草稿', 'Local draft')}
               defaultValue={initialDraft} multiline readonly={locked()} style={{ height: boxHeight() }}
               onChange={event => { draft.set(event.value); selection = undefined; }} onCompositionChange={event => composing.set(event.composing)}
               onSelectionChange={event => { selection = event; }}
@@ -537,12 +538,12 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
               }}
               onKeyPress={event => { if (event.key === 'Backspace' && !draft() && !composing()) key('\x7f'); }}
               submitBehavior="newline" returnKeyType="default"
-              autoCorrect={false} autoCapitalize="none" placeholder="在这里编辑，发送到远端…"
+              autoCorrect={false} autoCapitalize="none" placeholder={tr('在这里编辑，发送到远端…', 'Type a message or command…')}
               class="w-full rounded-lg border border-input bg-card px-3 py-2.5 text-[14px] font-mono text-foreground placeholder:text-muted-foreground" />
           </View>
           <View class="shrink-0 flex-row items-end gap-1">
-            <Action label="快捷键" icon="plus" kind="quiet" small onPress={togglePanel} />
-            <Action label="发送" text="发送" kind="primary" small disabled={!ready() || composing() || editing()} onPress={() => { void sendDraft(draft(), true); }} />
+            <Action label={tr('快捷键', 'Shortcuts')} icon="plus" kind="quiet" small onPress={togglePanel} />
+            <Action label={tr('发送', 'Send')} text={tr('发送', 'Send')} kind="primary" small disabled={!ready() || composing() || editing()} onPress={() => { void sendDraft(draft(), true); }} />
           </View>
         </View>;
       }}</Each>
@@ -567,10 +568,10 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
         {/* 键区与页码：Carousel 自己跟手滑动、松手吸附，页码点也是它的。 */}
         <Carousel index={page()} onChange={event => page.set(event.index)}
           onLayout={event => gridWidth.set(event.bounds.size.width)}
-          accessibilityLabel="快捷键分屏" class="w-full shrink-0">
+          accessibilityLabel={tr('快捷键分屏', 'Shortcut pages')} class="w-full shrink-0">
           <CarouselContent>
             <Each of={keyPages} key="index">
-              {(rows, index) => <CarouselItem accessibilityLabel={'第 ' + (index() + 1) + ' 屏'} class="w-full px-1">
+              {(rows, index) => <CarouselItem accessibilityLabel={tr(`第 ${index() + 1} 屏`, `Page ${index() + 1}`)} class="w-full px-1">
                 <View class="flex-col gap-1 py-0.5">
                   <Each of={rows()} key="index">
                     {row => <View class="flex-row gap-[3px] justify-center">
@@ -588,7 +589,7 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
                 {(rows, index) => <View class={'size-1.5 rounded-full ' + (page() === index() ? 'bg-primary' : 'bg-muted-foreground/40')} />}
               </Each>
             </View>
-            <View testID="toggle-editing" accessibilityLabel={editing() ? '完成编辑' : '编辑快捷栏'} onPress={toggleEditing}
+            <View testID="toggle-editing" accessibilityLabel={editing() ? tr('完成编辑', 'Done editing') : tr('编辑快捷栏', 'Edit shortcuts')} onPress={toggleEditing}
               class="size-10 items-center justify-center rounded-lg"
               style={editing()
                 ? { backgroundColor: ring() }
@@ -606,21 +607,21 @@ export function RemoteTerminal(props: { host: string; pane: string; epoch: numbe
         style={{ position: 'fixed', top: safeArea().top, right: 0, bottom: 0, left: 0, zIndex: 21, transform: [{ translateY: sheetSlide }],
           paddingTop: 6, paddingBottom: Math.max(keyboardFrame().height, safeArea().bottom) + 12, boxShadow: '0 -12px 32px #2F243333' }}>
         <View class="flex-row h-11 items-center px-1">
-          <Action label="收起" icon="chevronsDown" kind="quiet" small onPress={closeEditor} />
+          <Action label={tr('收起', 'Collapse')} icon="chevronsDown" kind="quiet" small onPress={closeEditor} />
         </View>
         {/* 发送后草稿清空，重挂一次让全屏输入框拿到新内容。 */}
-        <Each of={[generation()]}>{() => <Input multiline autoFocus defaultValue={draft()} testID="terminal-editor" accessibilityLabel="全屏草稿"
+        <Each of={[generation()]}>{() => <Input multiline autoFocus defaultValue={draft()} testID="terminal-editor" accessibilityLabel={tr('全屏草稿', 'Full-screen draft')}
           onChange={event => { draft.set(event.value); selection = undefined; }}
           onCompositionChange={event => composing.set(event.composing)}
           onSelectionChange={event => { selection = event; }}
           submitBehavior="newline" returnKeyType="default"
-          autoCorrect={false} autoCapitalize="none" placeholder="在这里编辑，发送到远端…"
+          autoCorrect={false} autoCapitalize="none" placeholder={tr('在这里编辑，发送到远端…', 'Type a message or command…')}
           style={{ lineHeight: 22 }}
           class="flex-1 bg-card px-4 pt-2.5 text-[14px] font-mono text-foreground placeholder:text-muted-foreground" />}</Each>
         <View class="flex-row h-11 items-center justify-end gap-1 px-4">
-          <Action label={uploading() ? '上传中…' : '图片'} icon="image" kind="quiet" small accessibilityLabel="添加图片"
+          <Action label={uploading() ? tr('上传中…', 'Uploading…') : tr('图片', 'Image')} icon="image" kind="quiet" small accessibilityLabel={tr('添加图片', 'Add image')}
             disabled={!ready() || uploading() || composing()} onPress={() => { void attachImages(); }} />
-          <Action label="发送" text="发送" kind="primary" small disabled={!ready() || composing()}
+          <Action label={tr('发送', 'Send')} text={tr('发送', 'Send')} kind="primary" small disabled={!ready() || composing()}
             onPress={() => { void sendDraft(draft(), true).then(closeEditor); }} />
         </View>
       </View>

@@ -17,7 +17,7 @@ test('validates addresses, ports and persisted host records', () => {
 });
 
 test('adds a host and keeps it across launches', async () => {
-  const app = await open('./tests/app.tsx', { platform: 'android' });
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN', platform: 'android' });
   await app.waitFor('还没有主机');
   await app.press('打开设置');
   await app.press('id:add-host');
@@ -28,17 +28,35 @@ test('adds a host and keeps it across launches', async () => {
   await app.waitFor('me@192.168.1.10');
   const saved = app.storage();
   expect(parseHosts(saved['kero.hosts.v1'])[0].address).toBe('me@192.168.1.10');
-  const relaunched = await open('./tests/app.tsx', { storage: saved, platform: 'android' });
+  const relaunched = await open('./tests/app.tsx', { locale: 'zh-CN', storage: saved, platform: 'android' });
   await relaunched.waitFor('me@192.168.1.10');
 });
 
-test('offers SSH and host setup until a key is set', async () => {
-  const empty = await open('./tests/app.tsx', { platform: 'android' });
+test('copies only public key material for setup and continues to host creation', async () => {
+  const key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJSgN1FzCxcivx0GCKP8yF1l5WqpoT7PgEmuyR9eB/1p';
+  const empty = await open('./tests/app.tsx', { locale: 'zh-CN', platform: 'android', host: { handlers: { kero: (data: unknown) => {
+    const { operation } = (data as { params: { operation: string } }).params;
+    return { publicKey: operation === 'generate' ? key + " don't run $(whoami)" : '', fingerprint: 'SHA256:x' };
+  } } } });
   await empty.waitFor('还没有主机');
   expect(empty.count('id:setup-ssh')).toBe(1);
   await empty.press('id:setup-ssh');
-  await empty.waitFor('本机公钥');
-  const withKey = await open('./tests/app.tsx', { platform: 'android', host: { handlers: { kero: (data: unknown) => {
+  await empty.press('生成密钥对');
+  for (const target of ['unix', 'windows', 'agent', 'key']) {
+    await empty.press('id:copy-' + target);
+    const text = empty.clipboard() ?? '';
+    expect(text).toContain(key);
+    expect(text.includes('whoami')).toBe(false);
+    if (target === 'unix') expect(text).toContain('>>');
+    if (target === 'windows') expect(text).toContain('administrators_authorized_keys');
+    if (target === 'key') expect(text).toBe(key);
+  }
+  await empty.press('id:ssh-next');
+  await empty.waitFor('id:host-address');
+});
+
+test('starts at host setup when a key exists', async () => {
+  const withKey = await open('./tests/app.tsx', { locale: 'zh-CN', platform: 'android', host: { handlers: { kero: (data: unknown) => {
     const request = data as { method: string };
     return request.method === 'identity' ? { publicKey: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:x' } : null;
   } } } });
@@ -48,31 +66,30 @@ test('offers SSH and host setup until a key is set', async () => {
 });
 
 test('preserves corrupt storage and prevents overwriting it', async () => {
-  const app = await open('./tests/app.tsx', { storage: { 'kero.hosts.v1': '{broken' } });
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN', storage: { 'kero.hosts.v1': '{broken' } });
   await app.waitFor('主机配置读取失败');
   await app.press('打开设置');
   expect(app.enabled('id:add-host')).toBe(false);
   expect(app.storage()['kero.hosts.v1']).toBe('{broken');
 });
 
-test('asks for the host fingerprint before the first connection', async () => {
+test('pins the first fingerprint and retries with that exact key', async () => {
   const savedHost = { ...emptyHost(), id: 'test-host', address: 'test@127.0.0.1' };
-  let connections = 0;
-  const app = await open('./tests/app.tsx', {
+  const fingerprints: string[] = [];
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     storage: { 'kero.hosts.v1': JSON.stringify([savedHost]) },
     host: { handlers: { kero: (data: unknown) => {
-      const message = data as { method: string };
+      const message = data as { method: string; params: { fingerprint: string } };
       if (message.method !== 'connect') return null;
-      connections++;
-      if (connections === 1) return { trust: 'SHA256:new', changed: false };
+      fingerprints.push(message.params.fingerprint);
+      if (fingerprints.length === 1) return { trust: 'SHA256:new', changed: false };
       return { epoch: 1, state: { projects: [], sessions: [] } };
     } } }
   });
   await app.waitFor('test@127.0.0.1');
   await app.press('id:connect-test-host');
-  await app.waitFor('SHA256:new');
-  await app.press('信任此主机并连接');
   await app.waitFor('已连接，但服务器还没有项目。');
+  expect(fingerprints).toEqual(['', 'SHA256:new']);
   expect(app.storage()['kero.trust:test@127.0.0.1:22']).toBe('SHA256:new');
 });
 
@@ -83,7 +100,7 @@ test('connects through the host and acknowledges only the current terminal outpu
   const setup: string[] = [];
   const inputs: string[] = [];
   const sizes: string[] = [];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify([savedHost]) },
     host: { handlers: { kero: (data: unknown) => {
@@ -174,7 +191,7 @@ test('connects through the host and acknowledges only the current terminal outpu
 
 test('a changed host key is blocked without replacing its saved fingerprint', async () => {
   const savedHost = { ...emptyHost(), id: 'test-host', address: 'test@127.0.0.1' };
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     storage: { 'kero.hosts.v1': JSON.stringify([savedHost]), 'kero.trust:test@127.0.0.1:22': 'SHA256:original' },
     host: { handlers: { kero: { trust: 'SHA256:changed', changed: true } } }
   });
@@ -189,7 +206,7 @@ test('retries dropped connections with backoff, restores the pane and draft, and
   const savedHost = { ...emptyHost(), id: 'test-host', address: 'test@127.0.0.1' };
   let connections = 0;
   const attached: string[] = [];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android', clock: {},
     storage: { 'kero.hosts.v1': JSON.stringify([savedHost]) },
     host: { handlers: { kero: (data: unknown) => {
@@ -243,7 +260,7 @@ test('retries dropped connections with backoff, restores the pane and draft, and
 test('reconnects immediately when the app returns to the foreground', async () => {
   const savedHost = { ...emptyHost(), id: 'test-host', address: 'test@127.0.0.1' };
   let connections = 0;
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android', clock: {},
     storage: { 'kero.hosts.v1': JSON.stringify([savedHost]) },
     host: { handlers: { kero: (data: unknown) => {
@@ -276,7 +293,7 @@ test('opens a session of any connected host from the merged list', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }, { ...emptyHost(), id: 'second', address: 'me@second' }];
   const connected: string[] = [];
   const attached: string[] = [];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => {
@@ -314,7 +331,7 @@ test('opens a session of any connected host from the merged list', async () => {
 
 test('filters the merged list from the floating search', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => {
@@ -339,7 +356,7 @@ test('filters the merged list from the floating search', async () => {
 test('a failed first connection does not retry automatically', async () => {
   const savedHost = { ...emptyHost(), id: 'test-host', address: 'test@127.0.0.1' };
   let connections = 0;
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     clock: {}, storage: { 'kero.hosts.v1': JSON.stringify([savedHost]) },
     host: { handlers: { kero: (data: unknown) => {
       if ((data as { method: string }).method !== 'connect') return null;
@@ -356,7 +373,7 @@ test('a failed first connection does not retry automatically', async () => {
 test('host key changes stop reconnection without replacing the trusted key', async () => {
   const savedHost = { ...emptyHost(), id: 'test-host', address: 'test@127.0.0.1' };
   let connections = 0;
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     clock: {}, storage: { 'kero.hosts.v1': JSON.stringify([savedHost]), 'kero.trust:test@127.0.0.1:22': 'SHA256:original' },
     host: { handlers: { kero: (data: unknown) => {
       if ((data as { method: string }).method !== 'connect') return null;
@@ -379,7 +396,7 @@ test('host key changes stop reconnection without replacing the trusted key', asy
 test('cancelling an in-flight connection ignores its late success', async () => {
   const savedHost = { ...emptyHost(), id: 'test-host', address: 'test@127.0.0.1' };
   let finish: ((value: unknown) => void) | undefined;
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     clock: {}, storage: { 'kero.hosts.v1': JSON.stringify([savedHost]) },
     host: { handlers: { kero: (data: unknown) => (data as { method: string }).method === 'connect'
       ? new Promise(resolve => { finish = resolve; }) : null } }
@@ -395,7 +412,7 @@ test('cancelling an in-flight connection ignores its late success', async () => 
 
 test('private key import keeps multiline input intact and clears it after saving', async () => {
   let imported = '';
-  const app = await open('./tests/app.tsx', { host: { handlers: { kero: (data: unknown) => {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN', host: { handlers: { kero: (data: unknown) => {
     const request = data as { method: string; params: { operation: string; privateKey?: string } };
     if (request.params.operation === 'import') {
       imported = request.params.privateKey || '';
@@ -410,19 +427,50 @@ test('private key import keeps multiline input intact and clears it after saving
   await app.press('导入并保存');
   await app.waitFor('test-fingerprint');
   expect(imported).toBe(fixture);
+  await app.press('管理密钥');
   expect(app.value('id:private-key')).toBe('');
+  // 收起管理区会卸载输入框，重新展开时不能提交看不见的旧私钥。
+  await app.paste('id:private-key', { text: fixture });
+  await app.press('管理密钥');
+  await app.press('管理密钥');
+  expect(app.enabled('导入并保存')).toBe(false);
   expect(JSON.stringify(app.storage()).includes(fixture)).toBe(false);
 });
 
+test('follows the device language, remembers an override and can follow the device again', async () => {
+  const app = await open('./tests/app.tsx', { platform: 'android', locale: 'en-US' });
+  await app.press('Open settings');
+  await app.press('id:drawer-language');
+  await app.press('中文');
+  await app.back();
+  await app.press('打开设置');
+  const next = await open('./tests/app.tsx', { platform: 'android', locale: 'en-GB', storage: app.storage() });
+  await next.waitFor('打开设置');
+  await next.press('打开设置');
+  await next.press('id:drawer-language');
+  await next.press('跟随系统');
+  await next.back();
+  await next.press('Open settings');
+  const chinese = await open('./tests/app.tsx', { locale: 'zh-Hans-CN', storage: next.storage() });
+  await chinese.press('打开设置');
+  await chinese.press('id:drawer-language');
+  await chinese.press('English');
+  await chinese.back();
+  await chinese.press('Open settings');
+  await chinese.press('Add host');
+  await chinese.press('id:save-host');
+  await chinese.waitFor('Enter an address in the form user@host.');
+});
+
 test('changes the theme and appearance and keeps them across launches', async () => {
-  const app = await open('./tests/app.tsx', { platform: 'android' });
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN', platform: 'android' });
   await app.waitFor('还没有主机');
   await app.press('打开设置');
   await app.press('外观');
   await app.press('花瓣');
   await app.press('深色');
   await app.waitUntil(() => app.storage()['kero.appearance.v1'] === 'petal' && app.storage()['kero.appearance.mode.v1'] === 'dark');
-  const relaunched = await open('./tests/app.tsx', { platform: 'android', storage: app.storage() });
+  const relaunched = await open('./tests/app.tsx', { locale: 'zh-CN', platform: 'android', storage: app.storage() });
   await relaunched.press('打开设置');
   await relaunched.press('外观');
   await relaunched.press('潮汐');
@@ -440,7 +488,7 @@ function connected(overrides: Record<string, unknown> = {}) {
 test('sends quick bar keys and a modifier combination without touching the draft', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }];
   const inputs: string[] = [];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => {
@@ -470,7 +518,7 @@ test('sends quick bar keys and a modifier combination without touching the draft
 
 test('adds a key to the quick bar in edit mode and drops it from the chip', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => (data as { method: string }).method === 'connect' ? connected() : null } }
@@ -493,7 +541,7 @@ test('adds a key to the quick bar in edit mode and drops it from the chip', asyn
 test('releases the modifier after one combination', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }];
   const inputs: string[] = [];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => {
@@ -520,7 +568,7 @@ test('releases the modifier after one combination', async () => {
 test('adds a modifier combination to the quick bar in edit mode', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }];
   const inputs: string[] = [];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => {
@@ -548,7 +596,7 @@ test('adds a modifier combination to the quick bar in edit mode', async () => {
 
 test('reorders modifiers from the grip in edit mode', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => (data as { method: string }).method === 'connect' ? connected() : null } }
@@ -566,7 +614,7 @@ test('reorders modifiers from the grip in edit mode', async () => {
 
 test('reorders hosts from the grip and keeps the new order', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }, { ...emptyHost(), id: 'second', address: 'me@second' }];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => (data as { method: string }).method === 'connect' ? connected() : null } }
@@ -583,7 +631,7 @@ test('reorders hosts from the grip and keeps the new order', async () => {
 test('creates a session from a command and its own argument rows', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }];
   const created: { command?: string[]; dir?: string; name?: string }[] = [];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => {
@@ -612,7 +660,7 @@ test('creates a session from a command and its own argument rows', async () => {
 test('creates a project through the connected host', async () => {
   const saved = [{ ...emptyHost(), id: 'first', address: 'me@first' }];
   const created: unknown[] = [];
-  const app = await open('./tests/app.tsx', {
+  const app = await open('./tests/app.tsx', { locale: 'zh-CN',
     platform: 'android',
     storage: { 'kero.hosts.v1': JSON.stringify(saved) },
     host: { handlers: { kero: (data: unknown) => {

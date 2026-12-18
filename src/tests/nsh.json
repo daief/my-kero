@@ -1,4 +1,4 @@
 {
   "name": "Kero Tests",
-  "capabilities": { "host": ["kero"], "statusBar": true, "picker": true }
+  "capabilities": { "host": ["kero"], "statusBar": true, "picker": true, "clipboard": true }
 }
